@@ -18,6 +18,11 @@ variables {
 
 run "traffic" {
   assert {
+    condition     = alltrue([for g in azurerm_network_security_group.this : alltrue([for r in g.security_rule : !contains(coalesce(r.destination_port_ranges, []), "*")])])
+    error_message = "Azure refuses * inside a list of ports."
+  }
+
+  assert {
     condition     = alltrue([for g in azurerm_network_security_group.this : length([for r in g.security_rule : r if r.access == "Deny" && r.priority == 4000]) == 2])
     error_message = "Every network must end with a refusal in both directions."
   }

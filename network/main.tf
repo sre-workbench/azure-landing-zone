@@ -82,7 +82,9 @@ resource "azurerm_network_security_group" "this" {
       source_port_range          = "*"
       source_address_prefix      = local.allow[each.key][security_rule.key][2]
       destination_address_prefix = local.allow[each.key][security_rule.key][3]
-      destination_port_ranges    = local.allow[each.key][security_rule.key][4]
+      # Azure accepts "*" only as a single value, not inside a list.
+      destination_port_range  = contains(local.allow[each.key][security_rule.key][4], "*") ? "*" : null
+      destination_port_ranges = contains(local.allow[each.key][security_rule.key][4], "*") ? null : local.allow[each.key][security_rule.key][4]
     }
   }
 

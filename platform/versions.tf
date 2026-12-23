@@ -9,7 +9,7 @@ terraform {
   }
 
   # Remote state in Azure Storage, reached with Entra ID only (no account keys).
-  # The names are passed by scripts/platform.sh, so they are not in this repository.
+  # The names are passed by the scripts, so they are not in this repository.
   backend "azurerm" {}
 
   # State and plan are also encrypted by OpenTofu, with a key that never leaves Azure Key Vault.

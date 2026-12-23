@@ -37,7 +37,7 @@ jobs:
 
       - name: Validate and test without Azure
         run: |
-          for d in platform network; do
+          for d in platform network workload; do
             echo "== $d"
             tofu -chdir="$d" init -backend=false -input=false -lockfile=readonly -no-color
             tofu -chdir="$d" validate -no-color

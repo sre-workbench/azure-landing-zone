@@ -31,7 +31,7 @@ unzip -q -o "$T/tflint.zip" -d "$T/bin"
 unzip -q -o "$T/azurerm.zip" -d "$T/plugins"
 
 "$T/bin/tflint" --version
-for d in platform network; do
+for d in platform network workload; do
   TFLINT_PLUGIN_DIR="$T/plugins" "$T/bin/tflint" --chdir="$d" --config="$PWD/.tflint.hcl" --format compact
   echo "PASS TFLint: $d, no issues"
 done

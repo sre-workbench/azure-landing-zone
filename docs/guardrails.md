@@ -22,3 +22,6 @@ once for the whole subscription in report-only mode, and once per landing zone r
 - Container Apps creates its own managed resource group for its load balancer and address. The blocking rules do
   not reach that group; it is visible in the report.
 - A budget sends mail. It does not stop resources.
+- After the subscription moves to another management group, Azure can need up to 30 minutes before a rule from the
+  new group may be used in it. The first run can stop with "out of scope"; running `up` again continues.
+- Some regions refuse new customers before any policy is checked, so a region test there proves nothing.

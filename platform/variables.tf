@@ -18,7 +18,7 @@ variable "state_vault_key" {
 variable "location" {
   description = "The only region where resources of the landing zone may be created."
   type        = string
-  default     = "swedencentral"
+  default     = "francecentral"
 }
 
 variable "monthly_budget" {

@@ -55,6 +55,21 @@ inputs() {
   pass "your own address is known (not shown)"
 }
 
+failed_env() {  # an environment that Azure could not start is not in the state, so OpenTofu cannot remove it
+  local s
+  s=$(az containerapp env list -g $ARG --query "[?name=='cae-lz'].properties.provisioningState" -o tsv 2>/dev/null) || stop "Azure did not answer"
+  [ "$s" = Failed ] || return 0
+  tofu state list 2>/dev/null </dev/null | grep -q '^azurerm_container_app_environment\.this$' && return 0
+  run az containerapp env delete -g $ARG -n cae-lz --yes || stop "the failed environment could not be removed"
+  pass "removed an environment that Azure had failed to start"
+}
+
+one_env() {  # a trial subscription may have one Container Apps environment in total
+  local x
+  x=$(az containerapp env list --query "length([?name!='cae-lz'])" -o tsv 2>/dev/null) || stop "Azure did not answer"
+  [ "$x" = 0 ] || stop "another Container Apps environment exists, and a trial allows only one. Nothing was changed"
+}
+
 register() {
   local n s
   for n in Microsoft.App Microsoft.DBforPostgreSQL Microsoft.OperationalInsights Microsoft.ManagedIdentity Microsoft.ContainerService Microsoft.Insights Microsoft.Network; do
@@ -127,7 +142,7 @@ case "${1:-}" in
 plan) inputs; show_plan;;
 up)
   az containerapp revision restart --help >/dev/null 2>&1 </dev/null || stop "this Azure CLI has no containerapp commands, update it first"
-  inputs; register; show_plan; WATCH=1
+  inputs; register; failed_env; one_env; show_plan; WATCH=1
   if [ "$N" = 0 ]; then pass "everything is already in place"; else apply "This starts costing money: a few cents per hour until you run down. It takes 15 to 25 minutes."; pass "created"; fi
   tests; finish "$OPEN";;
 test) WATCH=1; inputs; tests; finish "$OPEN";;
@@ -141,6 +156,7 @@ down)
   export TF_VAR_image TF_VAR_allowed_address
   WATCH=1; prepare; show_plan -destroy
   [ "$N" = 0 ] || apply "This removes the app, the database and all stored incidents."
+  failed_env
   for i in $(seq 1 12); do x=$(left); [ -z "$x" ] && break; sleep 10; done
   if [ -z "$x" ]; then pass "nothing of this part is left in Azure, so it costs nothing now"; else fail "still there:"; printf '%s\n' "$x" | mask; fi
   finish "network and guardrails stay, they are free";;

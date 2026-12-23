@@ -10,6 +10,7 @@ STACK=platform
 . "$(dirname "$0")/lib.sh"
 
 ID=/subscriptions/
+REGION=$(sed -n '/^variable "location"/,/^}/s/.*default *= *"\(.*\)"/\1/p' variables.tf)
 nsg() {  # nsg <name> <region> <tags...>: ALLOWED, BLOCKED or ERROR; leaves nothing behind
   local n=$1 l=$2; shift 2
   if az network nsg create -g rg-lz-app -n "$n" -l "$l" ${1:+--tags "$@"} -o none >"$L" 2>&1 </dev/null; then
@@ -44,18 +45,21 @@ tests() {
   [ "$(az group list --query "length([?starts_with(name, 'rg-lz-')])" -o tsv 2>/dev/null)" = 4 ] && pass "the four resource groups exist" || fail "not all four resource groups exist"
   echo "  waiting until the rules are active, up to 30 minutes (often 5 to 15)"
   r=ALLOWED
-  for _ in $(seq 1 "${TRIES:-60}"); do r=$(nsg nsg-test-notag swedencentral); [ "$r" = ALLOWED ] || break; sleep "${PAUSE:-30}"; done
+  for _ in $(seq 1 "${TRIES:-60}"); do r=$(nsg nsg-test-notag "$REGION"); [ "$r" = ALLOWED ] || break; sleep "${PAUSE:-30}"; done
   [ "$r" = BLOCKED ] && pass "blocked: a resource without tags" || fail "not blocked: a resource without tags ($r)"
   # Azure itself refuses new customers in some regions, before our rule is asked. So try a few.
-  for l in germanywestcentral francecentral norwayeast northeurope; do
-    r=$(nsg nsg-test-region "$l" env=lab owner=platform); echo "    region test in $l: $r"
+  # After a change of region the old rule can stay active for a while, so "allowed" is asked again.
+  for l in swedencentral norwayeast northeurope; do
+    [ "$l" != "$REGION" ] || continue
+    for _ in $(seq 1 "${TRIES:-60}"); do r=$(nsg nsg-test-region "$l" env=lab owner=platform); [ "$r" = ALLOWED ] || break; sleep "${PAUSE:-30}"; done
+    echo "    region test in $l: $r"
     case "$r" in BLOCKED|ALLOWED) break;; esac
   done
   [ "$r" = BLOCKED ] && pass "blocked: another region" || fail "not proven: another region is blocked ($r)"
-  if az network public-ip create -g rg-lz-app -n pip-test -l swedencentral --sku Standard --tags env=lab owner=platform -o none >"$L" 2>&1 </dev/null; then
+  if az network public-ip create -g rg-lz-app -n pip-test -l "$REGION" --sku Standard --tags env=lab owner=platform -o none >"$L" 2>&1 </dev/null; then
     az network public-ip delete -g rg-lz-app -n pip-test >/dev/null 2>&1 </dev/null; fail "not blocked: a public address (it was removed again)"
   elif grep -q RequestDisallowedByPolicy "$L"; then pass "blocked: a public address"; else fail "the public address test gave another error"; mask < "$L" | tail -n 3; fi
-  r=$(nsg nsg-test-good swedencentral env=lab owner=platform)
+  for _ in $(seq 1 "${TRIES:-60}"); do r=$(nsg nsg-test-good "$REGION" env=lab owner=platform); [ "$r" = BLOCKED ] || break; sleep "${PAUSE:-30}"; done
   [ "$r" = ALLOWED ] && pass "allowed: a resource that follows the rules" || { fail "a correct resource was not allowed ($r)"; mask < "$L" | tail -n 3; }
   r=$(leftovers); [ -z "$r" ] && pass "the tests left nothing behind" || fail "still in rg-lz-app: $r"
   t=$(az rest --method get --url "https://management.azure.com$ID/resourceGroups/rg-aks-lab-state/providers/Microsoft.Authorization/policyAssignments?api-version=2023-04-01&\$filter=atScope()" --query "value[?starts_with(name, 'lz-')].[name, properties.enforcementMode]" -o tsv 2>"$L") && r="read" || r="unread"

@@ -27,6 +27,9 @@ Everything else is refused in both directions. Azure's default rules would allow
 
 ## Decisions
 
+- **Region: France Central.** The first choice, Sweden Central, had no room for new Container Apps environments in
+  December 2026. A test in other EU regions, with the same kind of private network, showed that France Central had.
+  The region is one variable, also used by the guardrail, so the move was a rebuild from code.
 - **No Azure Firewall.** It would cost far more than the rest of the lab. A company would put one in the hub and send
   all traffic between networks through it. Here app and data have a direct link, limited to one port.
 - **Outgoing HTTPS from app is open.** Container images come from a registry without an Azure service tag. A firewall

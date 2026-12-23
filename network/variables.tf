@@ -18,7 +18,7 @@ variable "state_vault_key" {
 variable "location" {
   description = "Region of all resources."
   type        = string
-  default     = "swedencentral"
+  default     = "francecentral"
 }
 
 variable "ranges" {

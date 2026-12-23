@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="post" action="{{ url_for('page_add') }}">
+  <label>What is wrong? <input name="title" required minlength="3" maxlength="200" autocomplete="off"></label>
+  {% for name in ("impact", "urgency") %}
+  <label>{{ name|capitalize }}
+    <select name="{{ name }}">
+      {% for level in levels %}<option{% if level == "medium" %} selected{% endif %}>{{ level }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+  <button>Add incident</button>
+</form>
+{% if incidents %}
+<table>
+  <thead><tr><th>No.</th><th>Priority</th><th>Incident</th><th>Impact</th><th>Urgency</th><th>Opened (UTC)</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for item in incidents %}
+  <tr{% if item.closed %} class="closed"{% endif %}>
+    <td>{{ item.id }}</td>
+    <td><span class="p p{{ item.priority }}">P{{ item.priority }}</span></td>
+    <td>{{ item.title }}</td>
+    <td>{{ item.impact }}</td>
+    <td>{{ item.urgency }}</td>
+    <td>{{ item.opened[:16]|replace("T", " ") }}</td>
+    <td>{% if item.closed %}Closed{% else %}
+      <form method="post" action="{{ url_for('page_close', number=item.id) }}"><button aria-label="Close incident {{ item.id }}">Close</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No incidents yet.</p>
+{% endif %}
+{% endblock %}

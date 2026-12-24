@@ -191,7 +191,11 @@ down)
   TF_VAR_image="ghcr.io/$REPO@sha256:$(printf '0%.0s' {1..64})"; TF_VAR_allowed_address=192.0.2.1
   export TF_VAR_image TF_VAR_allowed_address
   WATCH=1; prepare; show_plan -destroy
-  [ "$N" = 0 ] || apply "This removes the app, the database and all stored incidents."
+  alerts=$(az stack group list -g $MRG --query "length([?name=='lz-monitoring'])" -o tsv 2>/dev/null) || stop "Azure did not answer"
+  [ "$alerts" = 0 ] || echo "  The alerts are removed first."
+  if [ "$N" != 0 ] || [ "$alerts" != 0 ]; then confirm "This removes the app, the database and all stored incidents."; fi
+  [ "$alerts" = 0 ] || ../scripts/monitoring.sh down || stop "the alerts could not be removed, nothing else was done"
+  [ "$N" = 0 ] || { echo "  Working, this can take some minutes."; run tofu apply -input=false -no-color "$PLAN" || stop "Azure refused a step (shown above). Running the same command again is safe"; }
   failed_env; failed_db
   for i in $(seq 1 12); do x=$(left); [ -z "$x" ] && break; sleep 10; done
   if [ -z "$x" ]; then pass "nothing of this part is left in Azure, so it costs nothing now"; else fail "still there:"; printf '%s\n' "$x" | mask; fi

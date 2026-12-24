@@ -24,7 +24,8 @@ flowchart LR
 | Incident register, the app | works, tested with a real PostgreSQL: [code](app) |
 | Pipeline: tests, security scans, image | works: [workflow](.github/workflows/ci.yml) |
 | Pipeline: plan, approval, apply without stored passwords | for the network: [workflow](.github/workflows/deploy.yml), [design](docs/pipeline.md) |
-| Monitoring in Bicep, planned failure and postmortem | planned |
+| Email alerts in Bicep | works, compiled in the pipeline: [code](monitoring), [design](docs/monitoring.md) |
+| Planned failure and postmortem | next |
 
 ## What is tested in Azure
 
@@ -44,6 +45,8 @@ The scripts do not stop at "deployed". After each step they check the real resul
     scripts/pipeline.sh up      # the two identities of the pipeline
     scripts/pipeline.sh off     # the pipeline can no longer sign in
     scripts/workload.sh up      # app and database: costs money while it runs
+    scripts/monitoring.sh up    # email alerts, needs a running app
+    scripts/drill.sh start      # a planned failure, measures the alert
     scripts/workload.sh down    # removes them and proves that nothing is left
 
 The first two parts cost nothing while they are idle. The scripts expect a storage account and a Key Vault for the

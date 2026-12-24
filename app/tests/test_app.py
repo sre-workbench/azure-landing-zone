@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import psycopg
 import pytest
-from register import PRIORITY, create_app, store
+from register import PRIORITY, create_app, store, watch
 
 
 @pytest.fixture
@@ -107,3 +107,32 @@ def test_managed_identity_token_is_used_and_kept(client, monkeypatch):
     server.shutdown()
     assert seen == ["token-1", "token-1"] and len(calls) == 1
     assert "client_id=client-1" in calls[0][0] and "ossrdbms-aad" in calls[0][0] and calls[0][1] == "header-1"
+
+
+def test_watch_reports_both_states(client, monkeypatch):
+    good = watch.check()
+    assert good["event"] == "database_check" and good["ok"] is True and good["ms"] >= 0
+    monkeypatch.setenv("PGPORT", "1")
+    assert watch.check()["ok"] is False
+
+
+def test_watch_writes_one_line_and_survives_faults(monkeypatch, capsys):
+    calls = []
+
+    def broken():
+        calls.append(1)
+        if len(calls) == 2:
+            raise SystemExit
+        raise RuntimeError("anything")
+
+    monkeypatch.setattr(watch, "check", broken)
+    monkeypatch.setattr(watch.time, "sleep", lambda _seconds: None)
+    with pytest.raises(SystemExit):
+        watch._forever(5)
+    assert json.loads(capsys.readouterr().out) == {"event": "database_check", "ok": False, "error": "RuntimeError"}
+
+
+def test_watch_is_off_by_default(monkeypatch):
+    monkeypatch.delenv("CHECK_SECONDS", raising=False)
+    watch.start()
+    assert "watch" not in [thread.name for thread in threading.enumerate()]

@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
-from . import store
+from . import store, watch
 
 LEVELS = ("high", "medium", "low")
 # ITIL priority matrix: impact x urgency.
@@ -107,4 +107,5 @@ def create_app():
             abort(404, "no open incident with this number")
         return jsonify(id=number, status="closed")
 
+    watch.start()
     return app

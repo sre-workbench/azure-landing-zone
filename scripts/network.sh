@@ -40,7 +40,7 @@ tests() {
   is "there are no public addresses" 0 "$(az network public-ip list -g $RG --query 'length(@)' -o tsv 2>/dev/null)"
   prepare; hdr "Is Azure the same as the code?"
   tofu plan -input=false -no-color -detailed-exitcode >"$L" 2>&1 </dev/null; x=$?
-  case $x in 0) pass "no differences";; 2) fail "Azure differs from the code:"; grep -E '^  # ' "$L" | mask | head -20;; *) fail "the plan could not be made"; mask < "$L" | tail -n 10;; esac
+  case $x in 0) pass "no differences";; 2) fail "Azure differs from the code:"; grep -E '^  # .* (will|must)|^ +[-+] name +=' "$L" | mask | head -20;; *) fail "the plan could not be made"; mask < "$L" | tail -n 10;; esac
 }
 
 COST="only links count data, cents at most"

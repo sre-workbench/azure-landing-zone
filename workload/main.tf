@@ -203,6 +203,7 @@ resource "azurerm_container_app" "register" {
           PGDATABASE      = azurerm_postgresql_flexible_server_database.register.name
           PGSSLMODE       = "verify-full"
           PGSSLROOTCERT   = "/etc/ssl/certs/ca-certificates.crt"
+          CHECK_SECONDS   = "30"
         }
         content {
           name  = env.key

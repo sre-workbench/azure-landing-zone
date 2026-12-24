@@ -35,6 +35,12 @@ jobs:
       - name: Format
         run: tofu fmt -check -recursive -diff
 
+      - name: Bicep of the alerts
+        run: |
+          az bicep install --version v0.50.24
+          az bicep lint --file monitoring/main.bicep
+          az bicep build --file monitoring/main.bicep --stdout > /dev/null
+
       - name: Validate and test without Azure
         run: |
           for d in platform network workload pipeline; do

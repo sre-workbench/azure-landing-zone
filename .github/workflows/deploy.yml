@@ -1,0 +1,139 @@
+# Changes the network in Azure: plan, approval by a person, then exactly that plan.
+# There are no passwords. GitHub proves to Azure where a run comes from and gets a token that ends by itself.
+# The IDs and names in secrets give no access on their own. As secrets, GitHub hides them in the public logs.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["network/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-network
+  cancel-in-progress: false
+
+env:
+  ARM_USE_OIDC: "true"
+  ARM_USE_AZUREAD: "true"
+  ARM_USE_CLI: "false"
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  # Not ARM_SUBSCRIPTION_ID: only the provider needs it.
+  TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_state_vault_uri: ${{ secrets.STATE_VAULT_URI }}
+  TF_VAR_in_pipeline: "true"
+
+jobs:
+  plan:
+    if: vars.AZURE_DEPLOY == 'on' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_PLAN_CLIENT_ID }}
+      ACCOUNT: ${{ secrets.STATE_ACCOUNT }}
+      CONTAINER: ${{ secrets.STATE_CONTAINER }}
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      sha256: ${{ steps.plan.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.13
+          tofu_wrapper: false
+
+      - name: Sign in and open the state
+        run: ci/tofu.sh network init
+
+      - name: This identity cannot read any other state
+        run: |
+          if { STATE=platform ci/tofu.sh network init && ci/tofu.sh network state pull; } > /dev/null; then
+            echo "The pipeline can read the state of another part."; exit 1
+          fi
+          grep -qE 'AuthorizationPermissionMismatch|403' "$RUNNER_TEMP/tofu.log" || { echo "Refused, but not for the expected reason."; exit 1; }
+          echo "Refused, as it should be."
+          ci/tofu.sh network init
+
+      - name: Plan
+        id: plan
+        run: |
+          ci/tofu.sh network plan -lock=false -out="$RUNNER_TEMP/network.tfplan"
+          tofu -chdir=network show -json "$RUNNER_TEMP/network.tfplan" | python3 ci/plan_names.py "$RUNNER_TEMP/changes" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "changes=$(cat "$RUNNER_TEMP/changes")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/network.tfplan" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: The plan file is encrypted
+        run: |
+          python3 - "$RUNNER_TEMP/network.tfplan" <<'PY'
+          import json, sys
+          plan = json.load(open(sys.argv[1], encoding="utf-8"))
+          sys.exit(0 if plan.get("encrypted_data") and "azurerm" not in json.dumps(plan) else "The plan is not encrypted.")
+          PY
+
+      - name: Keep the plan for the next job
+        if: steps.plan.outputs.changes != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: network-plan
+          path: ${{ runner.temp }}/network.tfplan
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    # GitHub starts this job only after a person approved it, because of the environment.
+    needs: plan
+    if: needs.plan.outputs.changes != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: azure-network
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ secrets.AZURE_APPLY_CLIENT_ID }}
+      ACCOUNT: ${{ secrets.STATE_ACCOUNT }}
+      CONTAINER: ${{ secrets.STATE_CONTAINER }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.13
+          tofu_wrapper: false
+
+      - name: Get the approved plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: network-plan
+          path: ${{ runner.temp }}
+
+      - name: It is the approved plan
+        env:
+          EXPECTED: ${{ needs.plan.outputs.sha256 }}
+        run: echo "$EXPECTED  $RUNNER_TEMP/network.tfplan" | sha256sum -c --quiet && echo "Same file."
+
+      - name: Apply exactly this plan
+        run: |
+          ci/tofu.sh network init
+          ci/tofu.sh network apply "$RUNNER_TEMP/network.tfplan"
+          grep -E '^Apply complete' "$RUNNER_TEMP/tofu.log" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Azure is now the same as the code
+        run: |
+          ci/tofu.sh network plan -detailed-exitcode
+          echo "Checked: no differences." | tee -a "$GITHUB_STEP_SUMMARY"

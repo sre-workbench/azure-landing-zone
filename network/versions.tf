@@ -18,6 +18,8 @@ terraform {
       vault_uri      = var.state_vault_uri
       vault_key_name = var.state_vault_key
       key_length     = 32
+      use_oidc       = var.in_pipeline # GitHub gives the pipeline a short-lived token
+      use_cli        = !var.in_pipeline
     }
 
     method "aes_gcm" "main" {

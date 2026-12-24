@@ -30,3 +30,9 @@ variable "ranges" {
     data = "10.42.0.0/24"
   }
 }
+
+variable "in_pipeline" {
+  description = "True in GitHub Actions, false on a laptop that uses the Azure CLI."
+  type        = bool
+  default     = false
+}

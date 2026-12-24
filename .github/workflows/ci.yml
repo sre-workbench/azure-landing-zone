@@ -37,7 +37,7 @@ jobs:
 
       - name: Validate and test without Azure
         run: |
-          for d in platform network workload; do
+          for d in platform network workload pipeline; do
             echo "== $d"
             tofu -chdir="$d" init -backend=false -input=false -lockfile=readonly -no-color
             tofu -chdir="$d" validate -no-color
@@ -48,7 +48,7 @@ jobs:
         run: scripts/lint.sh
 
       - name: ShellCheck
-        run: shellcheck -x -e SC2015,SC2034 scripts/*.sh
+        run: shellcheck -x -e SC2015,SC2034 scripts/*.sh ci/*.sh
 
   security-scan:
     # Checkov from PyPI, every package pinned by sha256. No third-party scanner action.

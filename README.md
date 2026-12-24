@@ -23,7 +23,7 @@ flowchart LR
 | Private database and Container Apps | works, tested in Azure, only runs during a session: [code](workload), [design](docs/workload.md) |
 | Incident register, the app | works, tested with a real PostgreSQL: [code](app) |
 | Pipeline: tests, security scans, image | works: [workflow](.github/workflows/ci.yml) |
-| Pipeline: plan, approval, apply without stored passwords | planned |
+| Pipeline: plan, approval, apply without stored passwords | for the network: [workflow](.github/workflows/deploy.yml), [design](docs/pipeline.md) |
 | Monitoring in Bicep, planned failure and postmortem | planned |
 
 ## What is tested in Azure
@@ -41,6 +41,8 @@ The scripts do not stop at "deployed". After each step they check the real resul
     scripts/network.sh up       # networks and traffic rules
     scripts/network.sh test     # compares Azure with the code
     scripts/network.sh down     # the same for platform.sh
+    scripts/pipeline.sh up      # the two identities of the pipeline
+    scripts/pipeline.sh off     # the pipeline can no longer sign in
     scripts/workload.sh up      # app and database: costs money while it runs
     scripts/workload.sh down    # removes them and proves that nothing is left
 

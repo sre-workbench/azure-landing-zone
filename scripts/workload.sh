@@ -177,8 +177,7 @@ up)
   az containerapp revision restart --help >/dev/null 2>&1 </dev/null || stop "this Azure CLI has no containerapp commands, update it first"
   WATCH=1; inputs; register; failed_env; failed_db; one_env; size; show_plan
   if [ "$N" = 0 ]; then pass "everything is already in place"; else
-    printf '\n%sThis starts costing money: about 0.25 euro per hour until you run down. It takes 10 to 25 minutes.%s Type yes to continue: ' "$Y" "$X"; read -r a
-    [ "$a" = yes ] || { echo "  Cancelled, nothing was changed."; exit 0; }
+    confirm "This starts costing money: about 0.25 euro per hour until you run down. It takes 10 to 25 minutes."
     build
   fi
   tests; finish "$OPEN";;

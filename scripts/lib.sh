@@ -38,9 +38,15 @@ print("  %d change(s)" % len(c))' | tee "$L"
   N=$(sed -n 's/^  \([0-9]*\) change(s)$/\1/p' "$L"); [ -n "$N" ] || stop "the plan could not be read, nothing was changed"
 }
 
-apply() {
+confirm() {  # keys pressed before the question do not count
+  local a
+  if [ -t 0 ]; then while read -r -s -t 0.1 -n 1; do :; done; fi
   printf '\n%s%s%s Type yes to continue: ' "$Y" "$1" "$X"; read -r a
   [ "$a" = yes ] || { echo "  Cancelled, nothing was changed."; exit 0; }
+}
+
+apply() {
+  confirm "$1"
   echo "  Working, this can take some minutes."
   run tofu apply -input=false -no-color "$PLAN" || stop "Azure refused a step (shown above). Running the same command again is safe"
 }

@@ -4,6 +4,7 @@ locals {
     owner      = "platform"
     project    = "azure-landing-zone"
     managed_by = "opentofu"
+    deployment = "github-actions"
   }
 
   subnets = {

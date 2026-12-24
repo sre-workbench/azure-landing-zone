@@ -1,16 +1,39 @@
 # azure-landing-zone
 
-A small Azure landing zone, built only from code with OpenTofu. Work in progress.
+A small Azure landing zone, built only from code with OpenTofu: guardrails, separated networks, and a web app with a
+private database that has no password. A lab to practise platform work, still in progress.
+
+```mermaid
+flowchart LR
+  V((One allowed address)) -->|HTTPS| A[Container Apps]
+  subgraph app network
+    A
+  end
+  subgraph data network
+    P[(PostgreSQL)]
+  end
+  A -->|5432 only, Entra ID token| P
+  G[Azure Policy guardrails] -.-> A & P
+```
 
 | Part | Status |
 | --- | --- |
-| Management groups, guardrails, budget | [code](platform), [rules](docs/guardrails.md) |
-| Hub and spoke network | [code](network), [design](docs/network.md) |
-| Incident register (app and image) | [code](app), tested in the pipeline with a real PostgreSQL |
-| Pipeline: checks and image | [workflow](.github/workflows/ci.yml) |
+| Management groups, guardrails, budget | works, tested in Azure: [code](platform), [rules](docs/guardrails.md) |
+| Hub and spoke network | works, tested in Azure: [code](network), [design](docs/network.md) |
+| Private database and Container Apps | works, tested in Azure, only runs during a session: [code](workload), [design](docs/workload.md) |
+| Incident register, the app | works, tested with a real PostgreSQL: [code](app) |
+| Pipeline: tests, security scans, image | works: [workflow](.github/workflows/ci.yml) |
 | Pipeline: plan, approval, apply without stored passwords | planned |
-| Private database and Container Apps | [code](workload), [design](docs/workload.md) |
 | Monitoring in Bicep, planned failure and postmortem | planned |
+
+## What is tested in Azure
+
+The scripts do not stop at "deployed". After each step they check the real result, for example:
+
+- A resource without tags, in another region or with a public address is refused.
+- An incident is still there after the app restarts.
+- The database cannot be reached from outside, and password sign-in is off.
+- Azure is exactly the same as the code.
 
 ## Use
 
@@ -21,8 +44,9 @@ A small Azure landing zone, built only from code with OpenTofu. Work in progress
     scripts/workload.sh up      # app and database: costs money while it runs
     scripts/workload.sh down    # removes them and proves that nothing is left
 
-The first two parts cost nothing while they are idle. State is stored in Azure Storage (Entra ID only) and encrypted with
-a key in Key Vault. The code is tested without Azure with `tofu test` in each folder.
+The first two parts cost nothing while they are idle. The scripts expect a storage account and a Key Vault for the
+state, which are not part of this repository. State is reached with Entra ID only and is encrypted with a key in
+Key Vault. The code is also tested without Azure, with `tofu test` in each folder.
 
 ## The app
 
@@ -30,6 +54,10 @@ A small incident register: a web page and an API that store incidents with an IT
 
 - No database password. In Azure it signs in with a managed identity and a token that ends by itself.
 - `/healthz` says that the process runs, `/readyz` that the database answers. A database fault does not restart the app.
-- Runs without root and with a read-only file system.
+- Runs without root. The pipeline also starts it with a read-only file system.
 
-    docker build -t incident-register app
+      docker build -t incident-register app
+
+## Security
+
+See [SECURITY.md](SECURITY.md). Licence: [MIT](LICENSE).

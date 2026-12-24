@@ -66,6 +66,7 @@ jobs:
           "$RUNNER_TEMP/checkov/bin/pip" install --quiet --require-hashes --no-deps -r ci/requirements-scan.txt
           site=$("$RUNNER_TEMP/checkov/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
           cp ci/orjson_compat.py "$site/orjson.py"
+          cp ci/ecdsa_compat.py "$site/ecdsa.py"
 
       - name: Scan code, workflows, Dockerfile and secrets
         run: |

@@ -41,3 +41,14 @@ variable "allowed_address" {
     error_message = "Give one IPv4 address, without a range."
   }
 }
+
+variable "database_size" {
+  description = "Size of the database server. Only the smallest non-burstable sizes, to keep the cost low."
+  type        = string
+  default     = "GP_Standard_D2ds_v5"
+
+  validation {
+    condition     = can(regex("^GP_Standard_D2(s|ds|as|ads)_v[3-6]$", var.database_size))
+    error_message = "Use a General Purpose size with 2 vCores."
+  }
+}

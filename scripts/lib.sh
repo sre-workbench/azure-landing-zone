@@ -10,7 +10,8 @@ hdr() { printf '\n%s== %s ==%s\n' "$C" "$1" "$X"; }
 mask() { sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<id>/g; s/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/x.x.x.x/g; s#https://[a-z0-9-]+\.(vault\.azure\.net|blob\.core\.windows\.net)#https://<name>.\1#g'; }
 cd "$(dirname "${BASH_SOURCE[0]}")/../$STACK" || exit 1
 L=$(mktemp); PLAN=$(mktemp); trap 'rm -f "$L" "$PLAN"' EXIT
-run() { "$@" >"$L" 2>&1 </dev/null || { mask < "$L" | grep -vE '^[[:space:]]*$|Still creating|Creation complete' | tail -n 25; return 1; }; }
+why() { mask < "$L" | grep -vE '^[[:space:]]*$|(Creating|Destroying|Modifying|Reading)\.\.\.|Still |(Creation|Destruction|Read) complete' | tail -n 25; }   # the last command's error
+run() { "$@" >"$L" 2>&1 </dev/null || { why; return 1; }; }
 BACKEND=${LZ_BACKEND:-$HOME/repos/aks-lab/backend.hcl}   # same state storage as aks-lab, own file in it
 
 prepare() {

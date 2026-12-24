@@ -67,7 +67,7 @@ resource "azurerm_postgresql_flexible_server" "this" {
   location                      = var.location
   resource_group_name           = data.azurerm_resource_group.zone["data"].name
   version                       = "18"
-  sku_name                      = "B_Standard_B1ms"
+  sku_name                      = var.database_size
   storage_mb                    = 32768
   auto_grow_enabled             = false
   backup_retention_days         = 7

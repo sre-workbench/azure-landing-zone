@@ -11,6 +11,9 @@ STACK=workload
 . "$(dirname "$0")/lib.sh"
 APP=ca-register; ARG=rg-lz-app; DRG=rg-lz-data; MRG=rg-lz-monitor; MANAGED=me-lz-app
 REPO=sre-workbench/incident-register
+# Smallest sizes that are not burstable, tried in this order. Burstable sizes are not offered in this region.
+SIZES="GP_Standard_D2ds_v5 GP_Standard_D2ads_v5 GP_Standard_D2ds_v4 GP_Standard_D2s_v3"
+PG=Microsoft.DBforPostgreSQL/flexibleServers
 BODY=$(mktemp); WATCH=0
 
 left() {  # what still exists of this stack, one name per line; "unknown" when Azure does not answer
@@ -55,6 +58,12 @@ inputs() {
   pass "your own address is known (not shown)"
 }
 
+size() {  # keep the size of a database that is already there
+  local s; s=$(az resource list -g $DRG --resource-type $PG --query '[0].sku.name' -o tsv 2>/dev/null) || stop "Azure did not answer"
+  case "$s" in Standard_D2*) SIZES="GP_$s";; esac
+  export TF_VAR_database_size=${SIZES%% *}
+}
+
 failed_env() {  # an environment that Azure could not start is not in the state, so OpenTofu cannot remove it
   local s
   s=$(az containerapp env list -g $ARG --query "[?name=='cae-lz'].properties.provisioningState" -o tsv 2>/dev/null) || stop "Azure did not answer"
@@ -62,6 +71,30 @@ failed_env() {  # an environment that Azure could not start is not in the state,
   tofu state list 2>/dev/null </dev/null | grep -q '^azurerm_container_app_environment\.this$' && return 0
   run az containerapp env delete -g $ARG -n cae-lz --yes || stop "the failed environment could not be removed"
   pass "removed an environment that Azure had failed to start"
+}
+
+failed_db() {  # the same for a database server that Azure refused halfway
+  local n s
+  n=$(az resource list -g $DRG --resource-type $PG --query '[0].name' -o tsv 2>/dev/null) || stop "Azure did not answer"
+  [ -n "$n" ] || return 0
+  tofu state list 2>/dev/null </dev/null | grep -q '^azurerm_postgresql_flexible_server\.this$' && return 0
+  s=$(az resource show -g $DRG --resource-type $PG -n "$n" --query properties.state -o tsv 2>/dev/null)
+  [ "$s" != Ready ] || stop "a working database exists that this code did not make. Nothing was changed"
+  run az resource delete -g $DRG --resource-type $PG -n "$n" || stop "the failed database server could not be removed"
+  pass "removed a database server that Azure had refused halfway"
+}
+
+build() {  # one approved plan; another size only when Azure refuses the size itself
+  local s first=1
+  for s in $SIZES; do
+    export TF_VAR_database_size=$s
+    if [ $first = 1 ]; then first=0; else failed_db; hdr "Again with database size ${s#GP_Standard_}"; show_plan; fi
+    echo "  Working, this can take some minutes."
+    tofu apply -input=false -no-color "$PLAN" >"$L" 2>&1 </dev/null && { pass "created, database size ${s#GP_Standard_}"; return; }
+    grep -qE 'SkuNotAvailable|SKU is not supported|[Qq]uota' "$L" || { why; stop "Azure refused a step (shown above). Running the same command again is safe"; }
+    printf '  %sNO%s   Azure does not give size %s: %s\n' "$Y" "$X" "${s#GP_Standard_}" "$(grep -oE 'SkuNotAvailable|[A-Za-z]*Quota[A-Za-z]*' "$L" | head -n 1)"
+  done
+  stop "Azure gives none of the database sizes"
 }
 
 one_env() {  # a trial subscription may have one Container Apps environment in total
@@ -120,9 +153,9 @@ tests() {
   ask "$U/api/incidents" >/dev/null; is "the closed incident is kept" closed "$(listed "${id:-0}")"
 
   hdr "Is it private?"
-  x=$(az resource list -g $DRG --resource-type Microsoft.DBforPostgreSQL/flexibleServers --query '[0].name' -o tsv 2>/dev/null)
-  host=$(az resource show -g $DRG --resource-type Microsoft.DBforPostgreSQL/flexibleServers -n "$x" --query properties.fullyQualifiedDomainName -o tsv 2>/dev/null)
-  is "public access to the database is off, password sign-in is off" "Disabled Disabled Enabled" "$(az resource show -g $DRG --resource-type Microsoft.DBforPostgreSQL/flexibleServers -n "$x" --query 'properties.[network.publicNetworkAccess, authConfig.passwordAuth, authConfig.activeDirectoryAuth]' -o tsv 2>/dev/null | paste -sd' ' | tr '\t' ' ')"
+  x=$(az resource list -g $DRG --resource-type $PG --query '[0].name' -o tsv 2>/dev/null)
+  host=$(az resource show -g $DRG --resource-type $PG -n "$x" --query properties.fullyQualifiedDomainName -o tsv 2>/dev/null)
+  is "public access to the database is off, password sign-in is off" "Disabled Disabled Enabled" "$(az resource show -g $DRG --resource-type $PG -n "$x" --query 'properties.[network.publicNetworkAccess, authConfig.passwordAuth, authConfig.activeDirectoryAuth]' -o tsv 2>/dev/null | paste -sd' ' | tr '\t' ' ')"
   if [ -z "$host" ]; then fail "the name of the database server was not found"
   elif timeout 8 bash -c "exec 3<>/dev/tcp/$host/5432" 2>/dev/null; then fail "this laptop can reach the database"
   else pass "this laptop cannot reach the database"; fi
@@ -139,13 +172,17 @@ tests() {
 
 OPEN="see it with: scripts/workload.sh open"
 case "${1:-}" in
-plan) inputs; show_plan;;
+plan) inputs; size; show_plan;;
 up)
   az containerapp revision restart --help >/dev/null 2>&1 </dev/null || stop "this Azure CLI has no containerapp commands, update it first"
-  inputs; register; failed_env; one_env; show_plan; WATCH=1
-  if [ "$N" = 0 ]; then pass "everything is already in place"; else apply "This starts costing money: a few cents per hour until you run down. It takes 15 to 25 minutes."; pass "created"; fi
+  WATCH=1; inputs; register; failed_env; failed_db; one_env; size; show_plan
+  if [ "$N" = 0 ]; then pass "everything is already in place"; else
+    printf '\n%sThis starts costing money: about 0.25 euro per hour until you run down. It takes 10 to 25 minutes.%s Type yes to continue: ' "$Y" "$X"; read -r a
+    [ "$a" = yes ] || { echo "  Cancelled, nothing was changed."; exit 0; }
+    build
+  fi
   tests; finish "$OPEN";;
-test) WATCH=1; inputs; tests; finish "$OPEN";;
+test) WATCH=1; inputs; size; tests; finish "$OPEN";;
 open)
   WATCH=1; f=$(az containerapp show -g $ARG -n $APP --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null)
   [ -n "$f" ] || stop "the app was not found in Azure"
@@ -156,7 +193,7 @@ down)
   export TF_VAR_image TF_VAR_allowed_address
   WATCH=1; prepare; show_plan -destroy
   [ "$N" = 0 ] || apply "This removes the app, the database and all stored incidents."
-  failed_env
+  failed_env; failed_db
   for i in $(seq 1 12); do x=$(left); [ -z "$x" ] && break; sleep 10; done
   if [ -z "$x" ]; then pass "nothing of this part is left in Azure, so it costs nothing now"; else fail "still there:"; printf '%s\n' "$x" | mask; fi
   finish "network and guardrails stay, they are free";;

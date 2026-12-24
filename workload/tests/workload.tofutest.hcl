@@ -64,9 +64,19 @@ run "safe" {
   }
 
   assert {
-    condition     = azurerm_postgresql_flexible_server.this.sku_name == "B_Standard_B1ms" && azurerm_container_app.register.template[0].max_replicas == 1
+    condition     = startswith(azurerm_postgresql_flexible_server.this.sku_name, "GP_Standard_D2") && azurerm_container_app.register.template[0].max_replicas == 1
     error_message = "The lab must stay at the smallest size."
   }
+}
+
+run "large_database_is_refused" {
+  command = plan
+
+  variables {
+    database_size = "GP_Standard_D16ds_v5"
+  }
+
+  expect_failures = [var.database_size]
 }
 
 run "tag_is_refused" {

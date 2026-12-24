@@ -9,6 +9,13 @@ STACK=network
 # shellcheck source=scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
 RG=rg-lz-network
+exec 3>&2
+
+az() {  # every use here only reads, so an unanswered question is asked again
+  local i
+  for i in 1 2 3; do command az "$@" 2>"$L" && return 0; [ "$i" = 3 ] || sleep 5; done
+  printf '  Azure did not answer: %s\n' "$(mask < "$L" | grep . | head -n 1 | cut -c1-200)" >&3; return 1
+}
 
 is() { [ "$2" = "$3" ] && pass "$1" || fail "$1 (expected $2, found ${3:-nothing})"; }
 

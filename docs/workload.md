@@ -12,7 +12,7 @@ flowchart LR
 | Part | Choice |
 | --- | --- |
 | App | Container Apps, 0.25 vCPU, one copy, image by sha256 digest from this repository's pipeline |
-| Database | PostgreSQL Flexible Server B1ms, inside the data network, backups for 7 days |
+| Database | PostgreSQL Flexible Server, 2 vCores, inside the data network, backups for 7 days |
 | Sign-in | Entra ID only. Password sign-in is off, so no database password exists anywhere |
 | Logs | Log Analytics, 30 days, at most 0.5 GB per day |
 
@@ -24,6 +24,11 @@ flowchart LR
   pipeline published for the current app code.
 - **The database lives in the network** instead of behind a private endpoint. Both are private. This needs no extra
   paid part, and the traffic rules of the data network apply.
+
+- **No burstable database size.** The small burstable size (B1ms) was the first choice, and Azure still listed it for
+  this region, but refused to create it. Microsoft's region table shows no burstable sizes here. The smallest General
+  Purpose size costs more per hour, so the lab only runs during a session. The script tries a few equal sizes, because
+  a size on the list is no promise that there is room.
 
 ## Known limits
 

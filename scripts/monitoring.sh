@@ -6,6 +6,8 @@
 # shellcheck disable=SC2016 # the queries hold their own quotes
 set -uo pipefail
 STACK=monitoring
+# Bicep needs no language library this way, which a small Linux often does not have. The result is the same.
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 # shellcheck source=scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
 RG=rg-lz-monitor; NAME=lz-monitoring; BICEP=v0.50.24
@@ -67,7 +69,7 @@ print("  %d change(s)" % len(c))' "$L" || stop "the plan could not be read, noth
   echo "  Working, this can take some minutes."
   run az stack group create -g $RG -n $NAME --template-file main.bicep --parameters "@$PARAMS" --action-on-unmanage deleteResources --deny-settings-mode none --tags env=lab owner=platform project=azure-landing-zone managed_by=bicep --yes || stop "Azure refused a step (shown above). Running the same command again is safe"
   pass "created"
-  tests; finish "Azure now sends you a welcome email for 'lz-oncall'. Check that it arrived, also in your spam folder";;
+  tests; finish "Azure now sends you an email. For a new address it holds a code: enter it within 30 minutes, or no alert will arrive";;
 test) tests; finish "the alerts are on";;
 down)
   if exists; then run az stack group delete -g $RG -n $NAME --action-on-unmanage deleteResources --yes || stop "the alerts could not be removed"; fi

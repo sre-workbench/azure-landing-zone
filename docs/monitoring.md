@@ -35,3 +35,5 @@ Four alerts, by email. The first question for each one was: would somebody have 
 `scripts/drill.sh start` adds one wrong traffic rule: the app network may no longer reach the database port. The script
 measures when users notice, when the alert fires, and after the repair when users can work again. The repair goes
 through the normal way: the pipeline shows the difference with the code, a person approves, and the rule is gone.
+
+The result: [postmortem of 24 December 2026](postmortems/2026-12-24-database-unreachable.md).

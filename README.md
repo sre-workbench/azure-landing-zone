@@ -1,6 +1,6 @@
 # azure-landing-zone
 
-A small Azure landing zone, built only from code with OpenTofu: guardrails, separated networks, and a web app with a
+A small Azure landing zone, built only from code with OpenTofu and Bicep: guardrails, separated networks, and a web app with a
 private database that has no password. A lab to practise platform work, still in progress.
 
 ```mermaid
@@ -21,11 +21,11 @@ flowchart LR
 | Management groups, guardrails, budget | works, tested in Azure: [code](platform), [rules](docs/guardrails.md) |
 | Hub and spoke network | works, tested in Azure: [code](network), [design](docs/network.md) |
 | Private database and Container Apps | works, tested in Azure, only runs during a session: [code](workload), [design](docs/workload.md) |
-| Incident register, the app | works, tested with a real PostgreSQL: [code](app) |
+| Incident register, the app | works, tested with a real PostgreSQL and in Azure: [code](app) |
 | Pipeline: tests, security scans, image | works: [workflow](.github/workflows/ci.yml) |
 | Pipeline: plan, approval, apply without stored passwords | for the network: [workflow](.github/workflows/deploy.yml), [design](docs/pipeline.md) |
-| Email alerts in Bicep | works, compiled in the pipeline: [code](monitoring), [design](docs/monitoring.md) |
-| Planned failure and postmortem | next |
+| Email alerts in Bicep | works, tested in Azure: [code](monitoring), [design](docs/monitoring.md) |
+| Planned failure | done, users could work again after 12 minutes: [postmortem](docs/postmortems/2026-12-24-database-unreachable.md) |
 
 ## What is tested in Azure
 
@@ -56,6 +56,8 @@ Key Vault. The code is also tested without Azure, with `tofu test` in each folde
 ## The app
 
 A small incident register: a web page and an API that store incidents with an ITIL priority (impact x urgency).
+
+![The incident register, running in Azure with example incidents](docs/images/incident-register.png)
 
 - No database password. In Azure it signs in with a managed identity and a token that ends by itself.
 - `/healthz` says that the process runs, `/readyz` that the database answers. A database fault does not restart the app.

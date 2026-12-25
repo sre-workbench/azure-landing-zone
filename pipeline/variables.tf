@@ -51,3 +51,14 @@ variable "enabled" {
   type        = bool
   default     = true
 }
+
+variable "devops" {
+  description = "Trust in Azure DevOps for plan and apply, as its service connections give it. Empty: no trust."
+  type        = map(object({ issuer = string, subject = string }))
+  default     = {}
+
+  validation {
+    condition     = length(setsubtract(keys(var.devops), ["plan", "apply"])) == 0 && alltrue([for t in var.devops : startswith(t.issuer, "https://") && t.subject != "" && !strcontains(t.subject, "*")])
+    error_message = "Only plan and apply, each with a complete issuer and subject."
+  }
+}

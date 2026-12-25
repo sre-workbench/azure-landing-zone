@@ -1,0 +1,129 @@
+# The same route as in GitHub, now in Azure DevOps: check, plan, approval by a person, then exactly that plan.
+# No passwords: Azure DevOps proves which service connection is used and gets a token that ends by itself.
+# The approval sits on the service connection that can change the network, so a changed pipeline file cannot skip it.
+trigger: none # started by hand
+pr: none
+
+pool:
+  vmImage: ubuntu-24.04
+
+stages:
+  - stage: check
+    jobs:
+      - job: check
+        displayName: Tests and scans, without Azure
+        timeoutInMinutes: 20
+        variables:
+          TF_VAR_state_vault_uri: https://example.vault.azure.net # only to satisfy the encryption block
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            persistCredentials: false
+
+          - script: ci/install_tofu.sh "$(Agent.TempDirectory)/bin" && echo "##vso[task.prependpath]$(Agent.TempDirectory)/bin"
+            displayName: Install OpenTofu (pinned, hash-checked)
+
+          - bash: |
+              set -euo pipefail
+              tofu fmt -check -recursive -diff
+              for d in platform network workload pipeline; do
+                echo "== $d"
+                tofu -chdir="$d" init -backend=false -input=false -lockfile=readonly -no-color
+                tofu -chdir="$d" validate -no-color
+                tofu -chdir="$d" test -no-color
+              done
+            displayName: Format, validate and test
+
+          - bash: scripts/lint.sh && shellcheck -x -e SC2015,SC2034 scripts/*.sh ci/*.sh
+            displayName: TFLint and ShellCheck
+
+          - bash: |
+              set -euo pipefail
+              v="$(Agent.TempDirectory)/checkov"
+              python3 -m venv "$v"
+              "$v/bin/pip" install --quiet --require-hashes --no-deps -r ci/requirements-scan.txt
+              site=$("$v/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+              cp ci/orjson_compat.py "$site/orjson.py"
+              cp ci/ecdsa_compat.py "$site/ecdsa.py"
+              "$v/bin/checkov" -d . --framework terraform github_actions dockerfile secrets --skip-download --compact --quiet
+            displayName: Security scan (Checkov)
+
+  - stage: plan
+    dependsOn: check
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: plan
+        displayName: Plan, with the identity that can only read
+        timeoutInMinutes: 15
+        variables:
+          - group: azure-network
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            persistCredentials: false
+
+          - script: ci/install_tofu.sh "$(Agent.TempDirectory)/bin"
+            displayName: Install OpenTofu (pinned, hash-checked)
+
+          - task: AzureCLI@2
+            name: plan
+            displayName: Plan
+            inputs:
+              azureSubscription: azure-network-plan
+              addSpnToEnvironment: true
+              scriptType: bash
+              scriptLocation: scriptPath
+              scriptPath: ci/devops.sh
+              arguments: plan
+            env: # secret variables only reach a script when they are named here
+              ACCOUNT: $(STATE_ACCOUNT)
+              CONTAINER: $(STATE_CONTAINER)
+              TF_VAR_state_vault_uri: $(STATE_VAULT_URI)
+              TF_VAR_subscription_id: $(NETWORK_SUBSCRIPTION)
+
+          - publish: $(Agent.TempDirectory)/network.tfplan
+            artifact: network-plan
+            condition: and(succeeded(), ne(variables['plan.changes'], '0'))
+            displayName: Keep the encrypted plan for the next stage
+
+  - stage: apply
+    dependsOn: plan
+    condition: and(succeeded(), ne(dependencies.plan.outputs['plan.plan.changes'], '0'))
+    jobs:
+      - deployment: apply
+        displayName: Apply the approved plan
+        timeoutInMinutes: 30
+        variables:
+          - group: azure-network
+          - name: planSha256
+            value: $[ stageDependencies.plan.plan.outputs['plan.sha256'] ]
+        environment: azure-network
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 1
+                  persistCredentials: false
+
+                - download: current
+                  artifact: network-plan
+
+                - script: ci/install_tofu.sh "$(Agent.TempDirectory)/bin"
+                  displayName: Install OpenTofu (pinned, hash-checked)
+
+                - task: AzureCLI@2
+                  displayName: Apply exactly this plan
+                  inputs:
+                    azureSubscription: azure-network-apply
+                    addSpnToEnvironment: true
+                    scriptType: bash
+                    scriptLocation: scriptPath
+                    scriptPath: ci/devops.sh
+                    arguments: apply $(Pipeline.Workspace)/network-plan/network.tfplan
+                  env:
+                    EXPECTED: $(planSha256)
+                    ACCOUNT: $(STATE_ACCOUNT)
+                    CONTAINER: $(STATE_CONTAINER)
+                    TF_VAR_state_vault_uri: $(STATE_VAULT_URI)
+                    TF_VAR_subscription_id: $(NETWORK_SUBSCRIPTION)

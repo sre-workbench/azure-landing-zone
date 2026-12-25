@@ -90,3 +90,29 @@ run "switched_off" {
     error_message = "Switched off, nothing in GitHub may sign in."
   }
 }
+
+run "no_devops_unless_asked" {
+  assert {
+    condition     = length(azurerm_federated_identity_credential.devops) == 0
+    error_message = "Azure DevOps may only sign in while it is switched on."
+  }
+}
+
+run "devops_switched_on" {
+  variables {
+    devops = {
+      plan  = { issuer = "https://login.example/v2.0", subject = "connection-plan" }
+      apply = { issuer = "https://login.example/v2.0", subject = "connection-apply" }
+    }
+  }
+
+  assert {
+    condition     = azurerm_federated_identity_credential.devops["plan"].subject == "connection-plan" && azurerm_federated_identity_credential.devops["apply"].subject == "connection-apply"
+    error_message = "Each identity must trust its own service connection."
+  }
+
+  assert {
+    condition     = length(azurerm_federated_identity_credential.github) == 2
+    error_message = "The trust in GitHub must stay."
+  }
+}

@@ -24,6 +24,7 @@ flowchart LR
 | Incident register, the app | works, tested with a real PostgreSQL and in Azure: [code](app) |
 | Pipeline: tests, security scans, image | works: [workflow](.github/workflows/ci.yml) |
 | Pipeline: plan, approval, apply without stored passwords | for the network: [workflow](.github/workflows/deploy.yml), [design](docs/pipeline.md) |
+| The same deployment from Azure DevOps | built, real test still to do: [pipeline](azure-pipelines.yml), [design](docs/pipeline.md#the-same-from-azure-devops) |
 | Email alerts in Bicep | works, tested in Azure: [code](monitoring), [design](docs/monitoring.md) |
 | Planned failure | done, users could work again after 12 minutes: [postmortem](docs/postmortems/2026-12-24-database-unreachable.md) |
 | Guards against changes outside the code | works, tested in Azure: [daily comparison](.github/workflows/drift.yml), [alert](monitoring/watch.bicep), [design](docs/monitoring.md) |
@@ -45,6 +46,7 @@ The scripts do not stop at "deployed". After each step they check the real resul
     scripts/network.sh down     # the same for platform.sh
     scripts/pipeline.sh up      # the two identities of the pipeline
     scripts/pipeline.sh off     # the pipeline can no longer sign in
+    scripts/devops.sh up        # the same deployment from Azure DevOps; "try" proves it, "off" removes it
     scripts/workload.sh up      # app and database: costs money while it runs
     scripts/monitoring.sh up    # email alerts, needs a running app
     scripts/drill.sh start      # a planned failure, measures the alert

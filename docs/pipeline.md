@@ -28,6 +28,27 @@ environment. Azure trusts only two of those statements, and gives back a token t
 - **The plan file is encrypted** with a key in Key Vault, because files of a public pipeline can be downloaded.
 - **Logs show names only.** OpenTofu's own output is never printed. Errors are shown without IDs and addresses.
 
+## The same from Azure DevOps
+
+Many companies use Azure DevOps, so the network can also be deployed from there: [azure-pipelines.yml](../azure-pipelines.yml),
+set up by [scripts/devops.sh](../scripts/devops.sh). It uses the same two identities, the same rights and the same state.
+
+| | GitHub | Azure DevOps |
+| --- | --- | --- |
+| Who proves the run | GitHub, for this branch or environment | Azure DevOps, for one service connection |
+| Password stored | none | none |
+| Approval stands on | the environment | the service connection that can change the network |
+| Names of the state storage | GitHub secrets | secret variables in a variable group |
+| Code | this repository | a copy in Azure Repos, sent from the laptop |
+
+- **Approval on the connection, not in the file.** Somebody who changes the pipeline file still cannot use the connection
+  without approval.
+- **One pipeline only.** Both connections, the variables and the environment are open to this pipeline and no other.
+- **Not a second way in that stays open.** `scripts/devops.sh off` removes the trust, the connections and the variables.
+  GitHub stays the normal route.
+- **Tested with a real change.** `scripts/devops.sh try` adds a harmless rule by hand. The pipeline must show it in the plan,
+  wait for approval and remove it.
+
 ## Known limits
 
 - One person approves his own changes. In a team, somebody else must do that.

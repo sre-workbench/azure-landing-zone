@@ -12,23 +12,6 @@ STACK=pipeline
 RG=rg-lz-pipeline
 
 is() { [ "$2" = "$3" ] && pass "$1" || fail "$1 (expected: $2, found: ${3:-nothing})"; }
-hcl() { sed -n "s/^ *$1 *= *\"\(.*\)\" *\$/\1/p" "$BACKEND" | head -n 1; }
-
-inputs() {
-  local full
-  prepare
-  TF_VAR_state_account=$(hcl storage_account_name); TF_VAR_state_container=$(hcl container_name); TF_VAR_state_group=rg-aks-lab-state
-  export TF_VAR_state_account TF_VAR_state_container TF_VAR_state_group
-  [ -n "$TF_VAR_state_account" ] && [ -n "$TF_VAR_state_container" ] || stop "the names of the state storage were not found in backend.hcl"
-  full=$(git config remote.origin.url | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
-  TF_VAR_repository=$(curl -fsS -m 20 "https://api.github.com/repos/$full" 2>/dev/null | python3 -c '
-import json, sys
-r = json.load(sys.stdin)
-print(json.dumps({"owner": r["owner"]["login"], "owner_id": r["owner"]["id"], "name": r["name"], "id": r["id"]}))' 2>/dev/null)
-  [ -n "$TF_VAR_repository" ] || stop "GitHub did not give the numbers of this repository"
-  export TF_VAR_repository; pass "the permanent numbers of $full are known"
-}
-
 tests() {
   hdr "Tests, read-only"
   local o w id me x want sub

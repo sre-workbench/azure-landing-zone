@@ -82,6 +82,16 @@ resource "azurerm_federated_identity_credential" "github" {
   subject                   = each.value.subject
 }
 
+# The same trust for Azure DevOps, only while scripts/devops.sh has it switched on. Normally there is none.
+resource "azurerm_federated_identity_credential" "devops" {
+  for_each                  = var.enabled ? var.devops : {}
+  name                      = "devops-${each.key}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.this[each.key].id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = each.value.issuer
+  subject                   = each.value.subject
+}
+
 resource "azurerm_role_assignment" "network" {
   for_each             = local.who
   scope                = data.azurerm_resource_group.network.id

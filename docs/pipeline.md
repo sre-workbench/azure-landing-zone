@@ -49,6 +49,14 @@ set up by [scripts/devops.sh](../scripts/devops.sh). It uses the same two identi
 - **Tested with a real change.** `scripts/devops.sh try` adds a harmless rule by hand. The pipeline must show it in the plan,
   wait for approval and remove it.
 
+The plan that waits for approval, with only names in it:
+
+![Azure DevOps shows one change: update the network security group of the shared network](images/devops-plan.png)
+
+The same run after the approval:
+
+![Three green stages in Azure DevOps: check, plan and apply, with one approval passed](images/devops-stages.png)
+
 ## Known limits
 
 - One person approves his own changes. In a team, somebody else must do that.

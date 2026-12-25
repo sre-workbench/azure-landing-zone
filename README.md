@@ -5,7 +5,7 @@ with a private database that has no password. A lab to practise platform work.
 
 ```mermaid
 flowchart LR
-  V((One allowed address)) -->|HTTPS| A[Container Apps]
+  V(["One allowed<br/>address"]) -->|HTTPS| A["Container<br/>Apps"]
   subgraph app network
     A
   end
@@ -13,7 +13,7 @@ flowchart LR
     P[(PostgreSQL)]
   end
   A -->|5432 only, Entra ID token| P
-  G[Azure Policy guardrails] -.-> A & P
+  G["Azure Policy<br/>guardrails"] -.-> A & P
 ```
 
 | Part | Status |

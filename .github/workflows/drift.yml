@@ -1,0 +1,61 @@
+# Every day: is the network in Azure still the same as the code? Reads only, repairs nothing.
+# A difference makes the run fail, and GitHub then sends an email. The repair is the workflow "deploy", with approval.
+name: drift
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drift
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    if: vars.AZURE_DEPLOY == 'on' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      ARM_USE_CLI: "false"
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      # The identity that can only read. The one that can change the network needs an approval.
+      ARM_CLIENT_ID: ${{ secrets.AZURE_PLAN_CLIENT_ID }}
+      TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_state_vault_uri: ${{ secrets.STATE_VAULT_URI }}
+      TF_VAR_in_pipeline: "true"
+      ACCOUNT: ${{ secrets.STATE_ACCOUNT }}
+      CONTAINER: ${{ secrets.STATE_CONTAINER }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.13
+          tofu_wrapper: false
+
+      - name: Sign in and open the state
+        run: ci/tofu.sh network init
+
+      - name: Compare Azure with the code
+        run: |
+          ci/tofu.sh network plan -lock=false -out="$RUNNER_TEMP/network.tfplan"
+          tofu -chdir=network show -json "$RUNNER_TEMP/network.tfplan" | python3 ci/plan_names.py "$RUNNER_TEMP/changes" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Is it the same?
+        run: |
+          if [ "$(cat "$RUNNER_TEMP/changes")" = 0 ]; then echo "Azure is the same as the code."; exit 0; fi
+          echo "::error::Azure differs from the code. Find out who changed it and why. The workflow deploy puts it back."
+          exit 1

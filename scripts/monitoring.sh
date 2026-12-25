@@ -6,11 +6,9 @@
 # shellcheck disable=SC2016 # the queries hold their own quotes
 set -uo pipefail
 STACK=monitoring
-# Bicep needs no language library this way, which a small Linux often does not have. The result is the same.
-export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 # shellcheck source=scripts/lib.sh
 . "$(dirname "$0")/lib.sh"
-RG=rg-lz-monitor; NAME=lz-monitoring; BICEP=v0.50.24
+RG=rg-lz-monitor; NAME=lz-monitoring
 RULES="register-database-server-down register-database-unreachable register-restarts register-silent"
 is() { [ "$2" = "$3" ] && pass "$1" || fail "$1 (expected: $2, found: ${3:-nothing})"; }
 exists() { [ -n "$(az stack group list -g $RG --query "[?name=='$NAME'].name" -o tsv 2>/dev/null)" ]; }
@@ -43,18 +41,11 @@ up)
   [ "$(az containerapp show -g rg-lz-app -n ca-register --query properties.runningStatus -o tsv 2>/dev/null)" = Running ] || stop "the app does not run. First: scripts/workload.sh up"
   DB=$(az resource list -g rg-lz-data --resource-type Microsoft.DBforPostgreSQL/flexibleServers --query '[0].name' -o tsv 2>/dev/null); [ -n "$DB" ] || stop "the database server was not found"
   pass "the app and the database are there"
-  az bicep version 2>/dev/null | grep -qF "${BICEP#v}" || run az bicep install --version $BICEP || stop "Bicep $BICEP could not be installed"
-  run az bicep lint --file main.bicep || stop "the Bicep code has a problem"
-  pass "Bicep ${BICEP#v} is ready, the code is clean"
+  need_bicep main.bicep
   echo "  Waiting until the first checks of the app arrive in the logs, usually 3 to 10 minutes"
   for _ in $(seq 1 60); do x=$(ask_logs 'ContainerAppConsoleLogs | where Log has "database_check" | count'); [[ $x =~ ^[1-9] ]] && break; sleep "${PAUSE:-20}"; done
   [[ ${x:-} =~ ^[1-9] ]] && pass "the checks of the app arrive in the logs" || stop "no checks arrived in the logs. Alerts would be blind, so nothing was created"
-  while :; do
-    printf '\n  Email address for the alerts. You do not see what you type. It only goes to Azure: '; read -rs EMAIL || stop "no address was given"
-    printf '\n  The same address again: '; read -rs AGAIN || stop "no address was given"; echo
-    [ "$EMAIL" = "$AGAIN" ] || { echo "  The two are not the same."; continue; }
-    [[ $EMAIL =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] && break; echo "  That is not a complete email address."
-  done
+  ask_email
   # Through a file that only you can read: an address on the command line can be seen by other programs.
   PARAMS=$(mktemp); trap 'rm -f "$L" "$PLAN" "$PARAMS"' EXIT
   python3 -c 'import json,sys; print(json.dumps({"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", "contentVersion": "1.0.0.0", "parameters": {"email": {"value": sys.stdin.read().strip()}, "databaseName": {"value": sys.argv[1]}}}))' "$DB" <<<"$EMAIL" > "$PARAMS"
@@ -74,7 +65,7 @@ test) tests; finish "the alerts are on";;
 down)
   if exists; then run az stack group delete -g $RG -n $NAME --action-on-unmanage deleteResources --yes || stop "the alerts could not be removed"; fi
   exists && fail "the stack still exists" || pass "the alerts are gone"
-  is "nothing of them is left" 0 "$( { az resource list -g $RG --query "length([?tags.managed_by=='bicep'])" -o tsv; } 2>/dev/null)"
+  is "nothing of them is left" 0 "$( { az resource list -g $RG --query "length([?tags.managed_by=='bicep' && tags.part!='watch'])" -o tsv; } 2>/dev/null)"
   finish "no alerts are sent any more";;
 *) echo "use: up, test or down"; exit 1;;
 esac

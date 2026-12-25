@@ -38,8 +38,10 @@ jobs:
       - name: Bicep of the alerts
         run: |
           az bicep install --version v0.50.24
-          az bicep lint --file monitoring/main.bicep
-          az bicep build --file monitoring/main.bicep --stdout > /dev/null
+          for f in monitoring/*.bicep; do
+            az bicep lint --file "$f"
+            az bicep build --file "$f" --stdout > /dev/null
+          done
 
       - name: Validate and test without Azure
         run: |

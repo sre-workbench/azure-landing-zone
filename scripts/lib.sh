@@ -52,3 +52,22 @@ apply() {
 }
 
 finish() { if [ "$bad" = 0 ]; then printf '\n%sALL PASS%s  %s\n' "$G" "$X" "$1"; else printf '\n%sNOT ALL PASS%s send this output\n' "$R" "$X"; exit 1; fi; }
+
+BICEP=v0.50.24
+# Bicep needs no language library this way, which a small Linux often does not have. The result is the same.
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+need_bicep() {  # need_bicep <file>
+  az bicep version 2>/dev/null | grep -qF "${BICEP#v}" || run az bicep install --version $BICEP || stop "Bicep $BICEP could not be installed"
+  run az bicep lint --file "$1" || stop "the Bicep code has a problem"
+  pass "Bicep ${BICEP#v} is ready, the code is clean"
+}
+
+ask_email() {  # sets EMAIL without showing it
+  local AGAIN
+  while :; do
+    printf '\n  Email address for the alerts. You do not see what you type. It only goes to Azure: '; read -rs EMAIL || stop "no address was given"
+    printf '\n  The same address again: '; read -rs AGAIN || stop "no address was given"; echo
+    [ "$EMAIL" = "$AGAIN" ] || { echo "  The two are not the same."; continue; }
+    [[ $EMAIL =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] && break; echo "  That is not a complete email address."
+  done
+}

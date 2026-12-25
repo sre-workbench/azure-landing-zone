@@ -1,7 +1,7 @@
 # azure-landing-zone
 
-A small Azure landing zone, built only from code with OpenTofu and Bicep: guardrails, separated networks, and a web app with a
-private database that has no password. A lab to practise platform work, still in progress.
+A small Azure landing zone, built only from code with OpenTofu and Bicep: guardrails, separated networks, and a web app
+with a private database that has no password. A lab to practise platform work.
 
 ```mermaid
 flowchart LR
@@ -26,6 +26,7 @@ flowchart LR
 | Pipeline: plan, approval, apply without stored passwords | for the network: [workflow](.github/workflows/deploy.yml), [design](docs/pipeline.md) |
 | Email alerts in Bicep | works, tested in Azure: [code](monitoring), [design](docs/monitoring.md) |
 | Planned failure | done, users could work again after 12 minutes: [postmortem](docs/postmortems/2026-12-24-database-unreachable.md) |
+| Guards against changes outside the code | built, real test still to do: [daily comparison](.github/workflows/drift.yml), [alert](monitoring/watch.bicep), [design](docs/monitoring.md) |
 
 ## What is tested in Azure
 
@@ -47,7 +48,9 @@ The scripts do not stop at "deployed". After each step they check the real resul
     scripts/workload.sh up      # app and database: costs money while it runs
     scripts/monitoring.sh up    # email alerts, needs a running app
     scripts/drill.sh start      # a planned failure, measures the alert
-    scripts/workload.sh down    # removes them and proves that nothing is left
+    scripts/watch.sh up         # permanent and free: an email when somebody changes a traffic rule by hand
+    scripts/watch.sh try        # proves the alert and the daily comparison with a harmless rule
+    scripts/workload.sh down    # removes app, database and their alerts, and proves that nothing is left
 
 The first two parts cost nothing while they are idle. The scripts expect a storage account and a Key Vault for the
 state, which are not part of this repository. State is reached with Entra ID only and is encrypted with a key in

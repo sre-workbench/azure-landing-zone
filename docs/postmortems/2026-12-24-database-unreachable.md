@@ -53,8 +53,8 @@ not exist.
 
 | Action | Why | Status |
 | --- | --- | --- |
-| Compare Azure with the code every day in the pipeline | finds a change outside the code before users do | open |
-| Alert when somebody changes traffic rules outside the pipeline | shortens the search for the cause | open |
+| Compare Azure with the code every day in the pipeline | finds a change outside the code, also when it breaks nothing yet | built, real test still to do |
+| Alert when somebody changes traffic rules outside the pipeline | shortens the search for the cause | built, real test still to do |
 | Say in the script that a new address must be verified | an alert that is not delivered is no alert | done |
 
 ## The lesson

@@ -19,7 +19,7 @@ BODY=$(mktemp); WATCH=0
 left() {  # what still exists of this stack, one name per line; "unknown" when Azure does not answer
   local g x
   for g in $ARG $DRG $MRG; do
-    x=$(az resource list -g "$g" --query "[?tags.project=='azure-landing-zone'].name" -o tsv 2>/dev/null) || { echo unknown; continue; }
+    x=$(az resource list -g "$g" --query "[?tags.project=='azure-landing-zone' && tags.part!='watch'].name" -o tsv 2>/dev/null) || { echo unknown; continue; }
     [ -z "$x" ] || printf '%s\n' "$x"
   done
   x=$(az group exists -n $MANAGED 2>/dev/null) || x=unknown

@@ -37,3 +37,27 @@ measures when users notice, when the alert fires, and after the repair when user
 through the normal way: the pipeline shows the difference with the code, a person approves, and the rule is gone.
 
 The result: [postmortem of 24 December 2026](postmortems/2026-12-24-database-unreachable.md).
+
+## Guards against changes outside the code
+
+The planned failure showed that nothing warned about the change itself. Two guards fill that gap. Both are free and
+stay on, also when the app and the database are removed.
+
+| | Alert in Azure | Comparison in GitHub |
+| --- | --- | --- |
+| What it sees | somebody adds, changes or removes one traffic rule by hand | every difference between Azure and the code of the network |
+| How fast | minutes | once a day, or when you start it |
+| Email from | Azure Monitor | GitHub, because the run fails |
+| Rights it needs | none, it reads the activity log | the identity that can only read |
+
+- **Why not only one of them?** The alert is fast, but only knows single rules. The comparison sees everything, but
+  only once a day.
+- **No false alarm for approved changes.** The pipeline writes a whole rule set at once. That is another operation in
+  the activity log than one rule changed in the portal or on the command line.
+- **They report and repair nothing.** A person first finds out who made the change and why. The workflow `deploy` puts
+  it back, after approval.
+- **Known limit.** Somebody who writes a whole rule set by hand is only seen by the daily comparison. Only the network is
+  compared, because the reading identity has no rights anywhere else.
+
+`scripts/watch.sh try` proves both. It adds a harmless rule by hand to an empty network, waits for the alert, lets GitHub
+compare, and removes the rule.

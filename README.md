@@ -26,7 +26,7 @@ flowchart LR
 | Pipeline: plan, approval, apply without stored passwords | for the network: [workflow](.github/workflows/deploy.yml), [design](docs/pipeline.md) |
 | Email alerts in Bicep | works, tested in Azure: [code](monitoring), [design](docs/monitoring.md) |
 | Planned failure | done, users could work again after 12 minutes: [postmortem](docs/postmortems/2026-12-24-database-unreachable.md) |
-| Guards against changes outside the code | built, real test still to do: [daily comparison](.github/workflows/drift.yml), [alert](monitoring/watch.bicep), [design](docs/monitoring.md) |
+| Guards against changes outside the code | works, tested in Azure: [daily comparison](.github/workflows/drift.yml), [alert](monitoring/watch.bicep), [design](docs/monitoring.md) |
 
 ## What is tested in Azure
 

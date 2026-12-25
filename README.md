@@ -24,7 +24,7 @@ flowchart LR
 | Incident register, the app | works, tested with a real PostgreSQL and in Azure: [code](app) |
 | Pipeline: tests, security scans, image | works: [workflow](.github/workflows/ci.yml) |
 | Pipeline: plan, approval, apply without stored passwords | for the network: [workflow](.github/workflows/deploy.yml), [design](docs/pipeline.md) |
-| The same deployment from Azure DevOps | built, real test still to do: [pipeline](azure-pipelines.yml), [design](docs/pipeline.md#the-same-from-azure-devops) |
+| The same deployment from Azure DevOps | works, tested in Azure: [pipeline](azure-pipelines.yml), [design](docs/pipeline.md#the-same-from-azure-devops) |
 | Email alerts in Bicep | works, tested in Azure: [code](monitoring), [design](docs/monitoring.md) |
 | Planned failure | done, users could work again after 12 minutes: [postmortem](docs/postmortems/2026-12-24-database-unreachable.md) |
 | Guards against changes outside the code | works, tested in Azure: [daily comparison](.github/workflows/drift.yml), [alert](monitoring/watch.bicep), [design](docs/monitoring.md) |
